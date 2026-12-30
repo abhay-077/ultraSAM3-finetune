@@ -1,0 +1,127 @@
+# Base Configuration for UltraSAM3 Fine-Tuning
+# Official repository: https://github.com/zhuqh19/UltraSAM3
+# Pretrained weights:  https://huggingface.co/zhuqh19/UltraSAM3
+#
+# Use one of the six experiment configs under ./configs/ to run the required
+# experiments reproducibly (e.g., python train.py --config configs/bus_bra_no_aug.yaml).
+
+experiment:
+  name: "default"
+  dataset: "BUS-BRA"        # BUS-BRA | MMOTU (OTU_2d only) | TN3K
+  augment: false            # false = Experiment A (no-aug), true = Experiment B (with-aug)
+
+paths:
+  # Path to the cloned UltraSAM3 repository's `code` directory (contains the `sam3` package)
+  sam3_code_dir: "./UltraSAM3/code"
+  # Path to the official UltraSAM3 Hydra configuration YAML
+  sam3_config: "./UltraSAM3/config/config.yaml"
+  # Path to the BPE vocabulary file required by SAM3's text tokenizer
+  bpe_path: "./UltraSAM3/code/assets/bpe_simple_vocab_16e6.txt.gz"
+  # Path to the downloaded official pretrained checkpoint (UltraSAM3.pt)
+  checkpoint_path: "./weights/UltraSAM3.pt"
+  # Root directory where checkpoints, logs, metadata, and results.json are saved
+  output_dir: "./outputs"
+
+datasets:
+  BUS-BRA:
+    root: "./data/BUS-BRA"
+    prompt: "breast lesion"
+    # Optional CSV with predefined splits (columns: ID/image and split in {train,val,test}).
+    # If null, a deterministic patient-grouped split is created from bus_data.csv (Case column).
+    split_csv: null
+    train_ratio: 0.70
+    val_ratio: 0.15
+    test_ratio: 0.15
+    seed: 42
+    verify_files: false
+
+  MMOTU:
+    # STRICTLY OTU_2d (NOT OTU_3d).
+    root: "./data/MMOTU/OTU_2d"
+    prompt: "ovarian tumor"
+    # Official OTU_2d provides train_cls.txt and val_cls.txt.
+    # When true (recommended): val_cls.txt is held out strictly as test;
+    # train_cls.txt is deterministically split into train and val.
+    use_official_val_as_test: true
+    val_ratio: 0.15
+    seed: 42
+    verify_files: false
+
+  TN3K:
+    root: "./data/TN3K"
+    prompt: "thyroid nodule"
+    # Preserves official test-image/ + test-mask/ strictly as held-out test.
+    # trainval-image/ + trainval-mask/ is split deterministically into train and val.
+    val_ratio: 0.15
+    seed: 42
+    verify_files: false
+
+model:
+  image_size: 1008          # Official SAM3 / UltraSAM3 square input resolution
+  normalize_mean: [0.5, 0.5, 0.5]
+  normalize_std: [0.5, 0.5, 0.5]
+  use_hydra_config: false   # Set true to instantiate model & trainer.loss.all from UltraSAM3/config/config.yaml
+  enable_segmentation: true
+  use_semantic_seg: true
+  mask_source: "semantic"   # "semantic" | "top1" (official eval_sam3_all_datasets_topconf.py) | "threshold"
+  score_threshold: 0.5      # Confidence threshold used only when mask_source="threshold"
+  mask_threshold: 0.5       # Probability threshold for binary mask metrics
+  freeze_vision_backbone: false
+  freeze_text_backbone: true
+  strict_checkpoint: true   # Fail if critical pretrained keys are missing or shapes mismatch
+  eval_at_original_res: true # Evaluate test metrics (incl. HD95) at native image resolution
+  empty_hd95_mode: "nan"    # "nan" (standard) | "diagonal"
+
+training:
+  epochs: 35
+  batch_size: 2
+  grad_accum_steps: 4       # Effective batch size = batch_size * grad_accum_steps = 8
+  num_workers: 4
+  lr: 1.0e-5
+  backbone_lr: 2.0e-6
+  text_lr: 1.0e-6
+  weight_decay: 1.0e-2
+  warmup_epochs: 3
+  min_lr: 1.0e-7
+  max_grad_norm: 0.1        # Matches official UltraSAM3 GradientClipper(max_norm=0.1)
+  amp: true
+  amp_dtype: "bfloat16"     # "bfloat16" (official; recommended on A100/H100/RTX30xx+) or "float16"
+  save_every: 5             # Save periodic checkpoint every N epochs
+  seed: 42
+  run_preflight_check: true # Verify 1-batch forward/loss/backward/grad/step before epoch 1
+  eval_test_after_train: true
+
+loss:
+  # Exact official UltraSAM3/config/config.yaml weights for:
+  #   sam3.train.loss.sam3_loss.Sam3LossWrapper
+  #   sam3.train.matcher.{BinaryHungarianMatcherV2, BinaryOneToManyMatcher}
+  #   sam3.train.loss.loss_fns.{Boxes, IABCEMdetr, Masks, SemanticSegCriterion}
+  matcher_cost_class: 2.0
+  matcher_cost_bbox: 5.0
+  matcher_cost_giou: 2.0
+  o2m_weight: 2.0
+  o2m_alpha: 0.3
+  o2m_threshold: 0.4
+  o2m_topk: 4
+  use_o2m_matcher_on_o2m_aux: false
+  scale_by_find_batch_size: true
+  focal_alpha: 0.25
+  focal_gamma: 2.0
+  pos_weight: 10.0
+  weight_bbox: 5.0
+  weight_giou: 2.0
+  weight_ce: 20.0
+  weight_presence: 20.0
+  weight_mask: 200.0
+  weight_dice: 10.0
+  # Official SemanticSegCriterion config (presence_loss=false because build_sam3_image_model
+  # builds UniversalSegmentationHead with presence_head=false; decoder handles presence_logit_dec).
+  semantic_presence_head: true
+  semantic_presence_loss: false
+  semantic_focal: true
+  semantic_focal_alpha: 0.6
+  semantic_focal_gamma: 2.0
+  semantic_downsample: false
+  weight_semantic_seg: 20.0
+  weight_semantic_dice: 30.0
+  weight_semantic_presence: 1.0

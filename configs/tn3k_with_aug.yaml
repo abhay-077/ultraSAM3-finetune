@@ -1,0 +1,84 @@
+# Experiment 6/6: TN3K with exact augmentation pipeline (35 epochs)
+experiment:
+  name: "TN3K_with-aug"
+  dataset: "TN3K"
+  augment: true
+
+paths:
+  sam3_code_dir: "./UltraSAM3/code"
+  sam3_config: "./UltraSAM3/config/config.yaml"
+  bpe_path: "./UltraSAM3/code/assets/bpe_simple_vocab_16e6.txt.gz"
+  checkpoint_path: "./weights/UltraSAM3.pt"
+  output_dir: "./outputs"
+
+datasets:
+  TN3K:
+    root: "./data/TN3K"
+    prompt: "thyroid nodule"
+    val_ratio: 0.15
+    seed: 42
+    verify_files: false
+
+model:
+  image_size: 1008
+  normalize_mean: [0.5, 0.5, 0.5]
+  normalize_std: [0.5, 0.5, 0.5]
+  use_hydra_config: false
+  enable_segmentation: true
+  use_semantic_seg: true
+  mask_source: "semantic"
+  score_threshold: 0.5
+  mask_threshold: 0.5
+  freeze_vision_backbone: false
+  freeze_text_backbone: true
+  strict_checkpoint: true
+  eval_at_original_res: true
+  empty_hd95_mode: "nan"
+
+training:
+  epochs: 35
+  batch_size: 2
+  grad_accum_steps: 4
+  num_workers: 4
+  lr: 1.0e-5
+  backbone_lr: 2.0e-6
+  text_lr: 1.0e-6
+  weight_decay: 1.0e-2
+  warmup_epochs: 3
+  min_lr: 1.0e-7
+  max_grad_norm: 0.1
+  amp: true
+  amp_dtype: "bfloat16"
+  save_every: 5
+  seed: 42
+  run_preflight_check: true
+  eval_test_after_train: true
+
+loss:
+  matcher_cost_class: 2.0
+  matcher_cost_bbox: 5.0
+  matcher_cost_giou: 2.0
+  o2m_weight: 2.0
+  o2m_alpha: 0.3
+  o2m_threshold: 0.4
+  o2m_topk: 4
+  use_o2m_matcher_on_o2m_aux: false
+  scale_by_find_batch_size: true
+  focal_alpha: 0.25
+  focal_gamma: 2.0
+  pos_weight: 10.0
+  weight_bbox: 5.0
+  weight_giou: 2.0
+  weight_ce: 20.0
+  weight_presence: 20.0
+  weight_mask: 200.0
+  weight_dice: 10.0
+  semantic_presence_head: true
+  semantic_presence_loss: false
+  semantic_focal: true
+  semantic_focal_alpha: 0.6
+  semantic_focal_gamma: 2.0
+  semantic_downsample: false
+  weight_semantic_seg: 20.0
+  weight_semantic_dice: 30.0
+  weight_semantic_presence: 1.0
